@@ -1,0 +1,3 @@
+**Department of Operations Rules**
+- Each employee must complete **5 days** of on-site work per week.
+- All documents must be approved and digitally signed.

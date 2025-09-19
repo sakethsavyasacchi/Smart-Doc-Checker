@@ -1,0 +1,138 @@
+const analyzeBtn = document.getElementById('analyzeBtn');
+const demoBtn = document.getElementById('demoBtn');
+const fileA = document.getElementById('fileA');
+const fileB = document.getElementById('fileB');
+const statusDiv = document.getElementById('status');
+const analysisOutputDiv = document.getElementById('analysisOutput');
+
+const dropAreaA = document.getElementById('dropAreaA');
+const dropAreaB = document.getElementById('dropAreaB');
+
+// Drag-and-drop event listeners
+['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    dropAreaA.addEventListener(eventName, preventDefaults, false);
+    dropAreaB.addEventListener(eventName, preventDefaults, false);
+});
+
+function preventDefaults(e) {
+    e.preventDefault();
+    e.stopPropagation();
+}
+
+['dragenter', 'dragover'].forEach(eventName => {
+    dropAreaA.addEventListener(eventName, () => dropAreaA.classList.add('active'), false);
+    dropAreaB.addEventListener(eventName, () => dropAreaB.classList.add('active'), false);
+});
+
+['dragleave', 'drop'].forEach(eventName => {
+    dropAreaA.addEventListener(eventName, () => dropAreaA.classList.remove('active'), false);
+    dropAreaB.addEventListener(eventName, () => dropAreaB.classList.remove('active'), false);
+});
+
+dropAreaA.addEventListener('drop', (e) => handleDrop(e, fileA, dropAreaA), false);
+dropAreaB.addEventListener('drop', (e) => handleDrop(e, fileB, dropAreaB), false);
+
+function handleDrop(e, fileInput, dropArea) {
+    const dt = e.dataTransfer;
+    const files = dt.files;
+    fileInput.files = files; // Assign files to the hidden input
+    handleFileSelect(fileInput, dropArea);
+}
+
+// File input change listeners
+fileA.addEventListener('change', () => handleFileSelect(fileA, dropAreaA));
+fileB.addEventListener('change', () => handleFileSelect(fileB, dropAreaB));
+
+function handleFileSelect(input, dropArea) {
+    const file = input.files[0];
+    const messageSpan = dropArea.querySelector('.file-message');
+    if (file) {
+        messageSpan.textContent = file.name;
+        dropArea.classList.add('has-file');
+        dropArea.querySelector('.fas').className = 'fas fa-check-circle';
+    } else {
+        messageSpan.textContent = 'Drop Doc here or click to upload';
+        dropArea.classList.remove('has-file');
+        dropArea.querySelector('.fas').className = 'fas fa-file-upload';
+    }
+}
+
+function setStatus(t) {
+    statusDiv.textContent = t;
+}
+
+async function analyzeWithFiles(formData) {
+    setStatus('Analyzing documents...');
+    analysisOutputDiv.innerHTML = '';
+    try {
+        const resp = await fetch('http://127.0.0.1:5000/analyze', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await resp.json();
+        setStatus('Analysis complete.');
+        renderResults(data);
+    } catch (err) {
+        console.error(err);
+        setStatus('Error: Could not reach backend. Please ensure the server is running.');
+    }
+}
+
+function renderResults(data) {
+    analysisOutputDiv.innerHTML = '';
+    if (!data || !data.conflicts || data.conflicts.length === 0) {
+        const el = document.createElement('div');
+        el.className = 'no-conflicts';
+        el.innerHTML = '<i class="fas fa-check-circle"></i> No conflicts found. Documents are consistent!';
+        analysisOutputDiv.appendChild(el);
+        return;
+    }
+
+    data.conflicts.forEach(c => {
+        const card = document.createElement('div');
+        card.className = 'conflict-card';
+        card.innerHTML = `
+            <div class="conflict-title"><i class="fas fa-exclamation-triangle"></i> Conflict: ${escapeHtml(c.conflict)}</div>
+            <div class="conflict-meta"><strong>Doc A:</strong> ${escapeHtml(c.docA)}</div>
+            <div class="conflict-meta"><strong>Doc B:</strong> ${escapeHtml(c.docB)}</div>
+            <div class="conflict-meta"><em>Explanation: ${escapeHtml(c.explanation)}</em></div>
+            <div class="conflict-suggestion"><strong>Suggestion:</strong> ${escapeHtml(c.suggestion)}</div>
+        `;
+        analysisOutputDiv.appendChild(card);
+    });
+}
+
+function escapeHtml(s) {
+    if (!s) return '';
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+analyzeBtn.onclick = async () => {
+    const fileAObj = fileA.files[0];
+    const fileBObj = fileB.files[0];
+
+    if (!fileAObj || !fileBObj) {
+        alert('Please select both Doc A and Doc B (or use demo files).');
+        return;
+    }
+    
+    const fd = new FormData();
+    fd.append('fileA', fileAObj);
+    fd.append('fileB', fileBObj);
+
+    await analyzeWithFiles(fd);
+};
+
+demoBtn.onclick = async () => {
+    setStatus('Analyzing demo files...');
+    analysisOutputDiv.innerHTML = '';
+    try {
+        const resp = await fetch('http://127.0.0.1:5000/analyze-demo', { method: 'GET' });
+        const data = await resp.json();
+        setStatus('Analysis complete (demo files).');
+        renderResults(data);
+    } catch (err) {
+        console.error(err);
+        setStatus('Error: Could not reach backend. Please ensure the server is running.');
+    }
+};
